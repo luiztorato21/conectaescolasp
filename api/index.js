@@ -116,7 +116,7 @@ export default async function handler(req, res) {
     if (action === 'bootstrap') {
       if (session.role === 'admin' && !req.query.as) {
         const cohorts = checked(await db.from('cohorts').select('*').order('created_at', { ascending: false }));
-        const cohortId = text(req.query.cohort) || cohorts[0]?.id;
+        const cohortId = text(req.query.cohort) || cohorts.find(c => c.status === 'active')?.id || cohorts[0]?.id;
         const data = cohortId ? await cohortState(db, cohortId) : null;
         return json(res, 200, { role: 'admin', cohorts, data: data && { ...data,
           participants: data.participants.map(p => ({ ...publicParticipant(p), real_name: p.real_name, email: p.email,
@@ -208,7 +208,10 @@ export default async function handler(req, res) {
       if (action === 'admin/activate') {
         const data = await cohortState(db, text(body.cohortId));
         if (data.cohort.status !== 'draft' || !data.participants.some(p => p.role === 'teacher') || !data.participants.some(p => p.role === 'director')) throw new Error('Cadastre professores e diretores antes de ativar');
-        checked(await db.from('cohorts').update({ status: 'active', activated_at: new Date().toISOString() }).eq('id', data.cohort.id).eq('status', 'draft'));
+        const anotherActive = checked(await db.from('cohorts').select('name').eq('status', 'active').maybeSingle());
+        if (anotherActive) throw new Error(`A turma ${anotherActive.name} já está ativa. Classifique ou exclua essa turma antes de ativar outra.`);
+        const updated = checked(await db.from('cohorts').update({ status: 'active', activated_at: new Date().toISOString() }).eq('id', data.cohort.id).eq('status', 'draft').select('id,status').maybeSingle());
+        if (!updated || updated.status !== 'active') throw new Error('Não foi possível ativar a turma. Atualize o painel e tente novamente.');
         await audit(db, 'activate_cohort', null, data.cohort.id, 'admin');
         return json(res, 200, { ok: true });
       }
