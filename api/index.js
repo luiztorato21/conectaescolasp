@@ -130,9 +130,11 @@ export default async function handler(req, res) {
       if (!p) return json(res, 404, { error: 'Participante não encontrado' });
       const data = await cohortState(db, p.cohort_id);
       if (session.role === 'admin') await audit(db, 'admin_view_persona', p.id, p.cohort_id, 'admin');
-      const ownChoices = data.choices.filter(x => x.teacher_id === p.id).sort((a, b) => a.priority - b.priority);
+      const availableSchoolIds = new Set(data.participants.filter(x => x.role === 'director' && x.school_id).map(x => x.school_id));
+      const ownChoices = data.choices.filter(x => x.teacher_id === p.id && availableSchoolIds.has(x.school_id)).sort((a, b) => a.priority - b.priority);
       if (p.role === 'teacher') return json(res, 200, { role: p.role, adminActing: session.role === 'admin', hasAdminSession: adminSession?.role === 'admin', persona: publicParticipant(p),
-        cohort: data.cohort, schools: data.schools, choices: ownChoices });
+        cohort: data.cohort, schools: data.schools.filter(s => availableSchoolIds.has(s.id)), choices: ownChoices,
+        unavailableChoices: data.choices.some(x => x.teacher_id === p.id && !availableSchoolIds.has(x.school_id)) });
       const candidates = data.participants.filter(x => x.role === 'teacher' && x.submitted_at && data.choices.some(c => c.teacher_id === x.id && c.school_id === p.school_id));
       return json(res, 200, { role: p.role, adminActing: session.role === 'admin', hasAdminSession: adminSession?.role === 'admin', persona: publicParticipant(p),
         cohort: data.cohort, school: data.schools.find(x => x.id === p.school_id),
@@ -232,6 +234,9 @@ export default async function handler(req, res) {
     if (action === 'teacher/save') {
       if (p.role !== 'teacher') return json(res, 403, { error: 'Acesso restrito ao professor' });
       const profile = validateProfile(p, body.profile || {}, body.schoolIds || [], !!body.submit);
+      const data = await cohortState(db, p.cohort_id);
+      const available = new Set(data.participants.filter(x => x.role === 'director' && x.school_id).map(x => x.school_id));
+      if ((body.schoolIds || []).some(id => !available.has(id))) throw new Error('Escolha apenas escolas com diretor cadastrado na turma.');
       checked(await db.rpc('save_teacher_profile', { p_teacher: p.id, p_profile: profile, p_schools: body.schoolIds, p_submit: !!body.submit }));
       if (session.role === 'admin') await audit(db, 'admin_edit_teacher', p.id, p.cohort_id, 'admin');
       return json(res, 200, { ok: true });
