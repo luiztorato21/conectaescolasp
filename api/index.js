@@ -176,6 +176,11 @@ export default async function handler(req, res) {
         await audit(db, 'remove_participant', null, p.cohort_id, 'admin');
         return json(res, 200, { ok: true });
       }
+      if (action === 'admin/delete-cohort') {
+        const cohortId = text(body.cohortId);
+        checked(await db.rpc('delete_cohort', { p_cohort: cohortId }));
+        return json(res, 200, { ok: true });
+      }
       if (action === 'admin/preview' || action === 'admin/send') {
         const p = checked(await db.from('participants').select('*').eq('id', body.participantId).single());
         const cohort = checked(await db.from('cohorts').select('*').eq('id', p.cohort_id).single());

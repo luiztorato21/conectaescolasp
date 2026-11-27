@@ -75,7 +75,7 @@ create table if not exists public.audit_events (
   id bigint generated always as identity primary key,
   actor text not null,
   action text not null,
-  participant_id uuid references public.participants(id),
+  participant_id uuid references public.participants(id) on delete set null,
   cohort_id uuid references public.cohorts(id),
   created_at timestamptz not null default now()
 );
@@ -189,3 +189,18 @@ grant usage, select on all sequences in schema public to service_role;
 grant execute on function public.save_teacher_profile(uuid,jsonb,uuid[],boolean) to service_role;
 grant execute on function public.set_director_decision(uuid,uuid,text) to service_role;
 grant execute on function public.classify_cohort(uuid) to service_role;
+
+-- Preserve audit records when a participant or an entire cohort is removed.
+alter table public.audit_events drop constraint if exists audit_events_participant_id_fkey;
+alter table public.audit_events add constraint audit_events_participant_id_fkey foreign key (participant_id) references public.participants(id) on delete set null;
+alter table public.audit_events drop constraint if exists audit_events_cohort_id_fkey;
+alter table public.audit_events add constraint audit_events_cohort_id_fkey foreign key (cohort_id) references public.cohorts(id) on delete set null;
+create or replace function public.delete_cohort(p_cohort uuid) returns void language plpgsql security invoker as $$
+begin
+  perform 1 from public.cohorts where id=p_cohort for update;
+  if not found then raise exception 'Turma não encontrada'; end if;
+  delete from public.cohorts where id=p_cohort;
+  insert into public.audit_events(actor,action) values ('admin','delete_cohort');
+end $$;
+revoke execute on function public.delete_cohort(uuid) from public, anon, authenticated;
+grant execute on function public.delete_cohort(uuid) to service_role;
