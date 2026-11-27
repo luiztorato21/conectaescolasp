@@ -143,6 +143,8 @@ begin
   if p_decision not in ('connected','not_connected') then raise exception 'Decisão inválida'; end if;
   select * into v_director from public.participants where id=p_director for update;
   select * into v_teacher from public.participants where id=p_teacher;
+  if exists (select 1 from public.director_decisions where director_id=p_director and decision='connected') then
+    raise exception 'Decisão do diretor já concluída'; end if;
   if v_director.role <> 'director' or v_teacher.role <> 'teacher'
     or v_director.cohort_id <> v_teacher.cohort_id then raise exception 'Participantes inválidos'; end if;
   if (select status from public.cohorts where id=v_director.cohort_id) <> 'active' then

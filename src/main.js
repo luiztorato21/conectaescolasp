@@ -87,7 +87,7 @@ function directorPage() {
   const d = state.data, candidates = d.candidates || [], selectedId = d.decisions.find(x => x.decision === 'connected')?.teacher_id;
   const decision = id => d.decisions.find(x => x.teacher_id === id)?.decision;
   const label = id => ({ connected: 'Conectado', not_connected: 'Não conectado' })[decision(id)] || 'Pendente';
-  const actions = p => `<div class="decision-actions">${btn('👍 Conectar', `connect:${p.id}`, 'btn director-connect small', !active() || !!selectedId && selectedId !== p.id)}${btn('👎 Não conectar', `disconnect:${p.id}`, 'btn director-pass small', !active())}</div>`;
+  const actions = p => selectedId ? '' : `<div class="decision-actions">${btn('👍 Conectar', `connect:${p.id}`, 'btn director-connect small', !active())}${btn('👎 Não conectar', `disconnect:${p.id}`, 'btn director-pass small', !active())}</div>`;
   let content;
   if (d.cohort.status === 'draft') content = panel('<h2>Turma em preparação</h2><p>Aguarde o administrador liberar a dinâmica.</p>');
   else if (state.page === 'painel') content = panel(`<h2>${esc(d.school.name)}</h2><p>${esc(d.school.code)} · ${esc(d.school.city)} · ${esc(d.cohort.ure_name)}</p><div class="metrics"><div><b>${candidates.length}</b><span>Candidatos</span></div><div><b>${selectedId ? 1 : 0}</b><span>Conectado</span></div><div><b>${d.decisions.filter(x => x.decision === 'not_connected').length}</b><span>Não conectados</span></div><div><b>${candidates.filter(x => !decision(x.id)).length}</b><span>Pendentes</span></div></div><div class="actions">${btn('Ver candidatos →', 'page:candidatos')}</div>`);
