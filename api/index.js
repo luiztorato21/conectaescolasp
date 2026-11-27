@@ -1,5 +1,4 @@
 import { createClient } from '@supabase/supabase-js';
-import nodemailer from 'nodemailer';
 import { randomBytes, createHash, createHmac, createCipheriv, createDecipheriv, timingSafeEqual } from 'node:crypto';
 import { schoolTemplates, teacherTemplates, directorNames, ureName, invitationEmail } from './data.js';
 
@@ -182,18 +181,23 @@ export default async function handler(req, res) {
         const cohort = checked(await db.from('cohorts').select('*').eq('id', p.cohort_id).single());
         const message = invitationEmail(p, cohort, inviteLink(p));
         if (action === 'admin/preview') return json(res, 200, { ...message, to: p.email });
-        if (!process.env.GMAIL_ADDRESS || !process.env.GMAIL_APP_PASSWORD) return json(res, 503, { error: 'Gmail ainda não configurado na Vercel' });
+        if (!process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL) return json(res, 503, { error: 'Brevo ainda não configurado na Vercel' });
         try {
-          const transporter = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true,
-            auth: { user: process.env.GMAIL_ADDRESS, pass: process.env.GMAIL_APP_PASSWORD } });
-          await transporter.sendMail({ from: `Escola SP Conecta <${process.env.GMAIL_ADDRESS}>`, to: p.email, subject: message.subject, html: message.html });
+          const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: { 'api-key': process.env.BREVO_API_KEY, 'content-type': 'application/json', accept: 'application/json' },
+            body: JSON.stringify({ sender: { name: 'Escola SP Conecta', email: process.env.BREVO_SENDER_EMAIL },
+              to: [{ name: p.real_name, email: p.email }], subject: message.subject, htmlContent: message.html }),
+          });
+          const delivery = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(`Brevo HTTP ${response.status}: ${String(delivery.message || 'envio recusado').slice(0, 180)}`);
           checked(await db.from('participants').update({ email_status: 'sent', email_sent_at: new Date().toISOString() }).eq('id', p.id));
-          await db.from('email_events').insert({ participant_id: p.id, status: 'sent' });
+          await db.from('email_events').insert({ participant_id: p.id, status: 'sent', detail: String(delivery.messageId || '').slice(0, 300) });
           return json(res, 200, { ok: true });
         } catch (error) {
           await db.from('participants').update({ email_status: 'failed' }).eq('id', p.id);
           await db.from('email_events').insert({ participant_id: p.id, status: 'failed', detail: String(error.message).slice(0, 300) });
-          return json(res, 502, { error: 'Falha no envio pelo Gmail. Confira a configuração e tente novamente.' });
+          return json(res, 502, { error: 'Falha no envio pelo Brevo. Confira a configuração e tente novamente.' });
         }
       }
       if (action === 'admin/activate') {

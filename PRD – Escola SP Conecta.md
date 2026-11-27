@@ -16,7 +16,7 @@ Executar uma dinâmica de roleplay entre participantes reais que recebem persona
 
 - Cada participante recebe um link individual. Seu link abre apenas o personagem atribuído; o acesso depende de token aleatório. O administrador tem um link exclusivo e uma sessão própria.
 - No painel, o administrador vê a prévia completa do e-mail e pode enviar individualmente ou para todos os ainda não enviados, além de copiar o link e abrir qualquer personagem para acompanhamento. Acesso administrativo a personagens fica registrado.
-- A função da Vercel envia o e-mail por uma conta Gmail configurada no servidor. O banco registra sucesso ou falha por participante. Nenhum segredo fica no navegador ou no Git.
+- A função da Vercel envia o e-mail pela API transacional do Brevo, no plano gratuito, com remetente verificado. O banco registra sucesso ou falha por participante. Nenhum segredo fica no navegador ou no Git.
 - O convite do professor usa o texto fornecido para a dinâmica, substitui o endereço da SED pelo link individual, usa o prazo configurado na turma e traz **Simulação** no assunto e aviso de personagens fictícios no corpo. O convite do diretor identifica seu personagem e escola fictícios.
 
 ## Fases da turma
@@ -49,7 +49,7 @@ O painel mostra participantes, convites enviados ou falhos, perfis concluídos, 
 
 ## Regras técnicas
 
-- A API da Vercel é a única camada que usa a chave de serviço do Supabase e a credencial do Gmail.
+- A API da Vercel é a única camada que usa a chave de serviço do Supabase e a chave da API do Brevo.
 - Tokens de convite são aleatórios e armazenados no banco como hash e cópia criptografada para prévia e reenvio. Sessões usam cookie HTTP-only.
 - As tabelas do Supabase têm RLS habilitado e não concedem leitura direta a visitantes.
 - A classificação é transacional e o banco impede mais de uma conexão por diretor e mais de uma turma ativa.
