@@ -10,19 +10,19 @@ const safeEqual = (a, b) => {
   const x = Buffer.from(a), y = Buffer.from(b);
   return x.length === y.length && timingSafeEqual(x, y);
 };
-const sessionCookie = req => (req.headers.cookie || '').split(/;\s*/).find(x => x.startsWith('esc_session='))?.slice(12);
+const sessionCookie = (req, name = 'esc_session') => (req.headers.cookie || '').split(/;\s*/).find(x => x.startsWith(`${name}=`))?.slice(name.length + 1);
 function signSession(payload) {
   const encoded = Buffer.from(JSON.stringify({ ...payload, exp: Date.now() + 7 * 86400000 })).toString('base64url');
   return `${encoded}.${createHmac('sha256', secret()).update(encoded).digest('base64url')}`;
 }
-function readSession(req) {
-  const [encoded, signature] = (sessionCookie(req) || '').split('.');
+function readSession(req, name = 'esc_session') {
+  const [encoded, signature] = (sessionCookie(req, name) || '').split('.');
   if (!encoded || !signature || !safeEqual(signature, createHmac('sha256', secret()).update(encoded).digest('base64url'))) return null;
   try { const data = JSON.parse(Buffer.from(encoded, 'base64url').toString()); return data.exp > Date.now() ? data : null; } catch { return null; }
 }
-function setCookie(req, res, value) {
+function setCookie(req, res, value, name = 'esc_session') {
   const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.VERCEL === '1';
-  res.setHeader('Set-Cookie', `esc_session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${value ? 7 * 86400 : 0}${secure ? '; Secure' : ''}`);
+  res.setHeader('Set-Cookie', `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${value ? 7 * 86400 : 0}${secure ? '; Secure' : ''}`);
 }
 const encryptionKey = () => createHash('sha256').update(process.env.TOKEN_ENCRYPTION_KEY || '').digest();
 function encrypt(value) {
@@ -102,7 +102,7 @@ export default async function handler(req, res) {
       if (!token || token.length > 200) return json(res, 401, { error: 'Link inválido' });
       if (body.kind === 'admin') {
         if (!safeEqual(token, process.env.ADMIN_ACCESS_KEY)) return json(res, 401, { error: 'Acesso inválido' });
-        setCookie(req, res, signSession({ role: 'admin' }));
+        setCookie(req, res, signSession({ role: 'admin' }), 'esc_admin');
         return json(res, 200, { role: 'admin' });
       }
       const p = checked(await db.from('participants').select('id,role').eq('invite_hash', tokenHash(token)).maybeSingle());
@@ -110,8 +110,12 @@ export default async function handler(req, res) {
       setCookie(req, res, signSession({ role: p.role, id: p.id }));
       return json(res, 200, { role: p.role });
     }
-    if (action === 'logout') { setCookie(req, res, ''); return json(res, 200, { ok: true }); }
-    const session = readSession(req);
+    if (action === 'logout') { setCookie(req, res, '', req.query.mode === 'admin' ? 'esc_admin' : 'esc_session'); return json(res, 200, { ok: true }); }
+    const adminSession = readSession(req, 'esc_admin');
+    const legacyAdmin = readSession(req);
+    const session = req.query.mode === 'admin' || req.query.as || body.as
+      ? (adminSession?.role === 'admin' ? adminSession : legacyAdmin?.role === 'admin' ? legacyAdmin : null)
+      : legacyAdmin || adminSession;
     if (!session) return json(res, 401, { error: 'Acesse pelo seu link individual' });
     if (action === 'bootstrap') {
       if (session.role === 'admin' && !req.query.as) {
@@ -127,10 +131,10 @@ export default async function handler(req, res) {
       const data = await cohortState(db, p.cohort_id);
       if (session.role === 'admin') await audit(db, 'admin_view_persona', p.id, p.cohort_id, 'admin');
       const ownChoices = data.choices.filter(x => x.teacher_id === p.id).sort((a, b) => a.priority - b.priority);
-      if (p.role === 'teacher') return json(res, 200, { role: p.role, adminActing: session.role === 'admin', persona: publicParticipant(p),
+      if (p.role === 'teacher') return json(res, 200, { role: p.role, adminActing: session.role === 'admin', hasAdminSession: adminSession?.role === 'admin', persona: publicParticipant(p),
         cohort: data.cohort, schools: data.schools, choices: ownChoices });
       const candidates = data.participants.filter(x => x.role === 'teacher' && x.submitted_at && data.choices.some(c => c.teacher_id === x.id && c.school_id === p.school_id));
-      return json(res, 200, { role: p.role, adminActing: session.role === 'admin', persona: publicParticipant(p),
+      return json(res, 200, { role: p.role, adminActing: session.role === 'admin', hasAdminSession: adminSession?.role === 'admin', persona: publicParticipant(p),
         cohort: data.cohort, school: data.schools.find(x => x.id === p.school_id),
         candidates: candidates.map(publicParticipant), decisions: data.decisions.filter(x => x.director_id === p.id) });
     }
