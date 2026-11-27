@@ -178,3 +178,14 @@ end $$;
 revoke execute on function public.save_teacher_profile(uuid,jsonb,uuid[],boolean) from public, anon, authenticated;
 revoke execute on function public.set_director_decision(uuid,uuid,text) from public, anon, authenticated;
 revoke execute on function public.classify_cohort(uuid) from public, anon, authenticated;
+
+-- Projetos criados sem concessões automáticas na Data API exigem privilégios
+-- explícitos para a chave de servidor. Anon/authenticated seguem sem acesso.
+grant usage on schema public to service_role;
+grant all on public.cohorts, public.schools, public.participants,
+  public.teacher_choices, public.director_decisions, public.email_events,
+  public.audit_events to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant execute on function public.save_teacher_profile(uuid,jsonb,uuid[],boolean) to service_role;
+grant execute on function public.set_director_decision(uuid,uuid,text) to service_role;
+grant execute on function public.classify_cohort(uuid) to service_role;
