@@ -8,6 +8,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 const btn = (label, action, cls = 'btn', disabled = false) => `<button type="button" class="${cls}" data-action="${action}" ${disabled ? 'disabled' : ''}>${label}</button>`;
 const panel = content => `<section class="panel">${content}</section>`;
 const date = value => value ? new Date(value).toLocaleString('pt-BR') : '—';
+const today = () => new Date().toLocaleDateString('pt-BR');
 const roleName = role => role === 'teacher' ? 'Professor' : 'Diretor';
 const phaseName = phase => ({ draft: 'Em preparação', active: 'Dinâmica ativa', classified: 'Resultado divulgado' })[phase] || phase;
 const acting = () => new URLSearchParams(location.search).get('as') || '';
@@ -110,7 +111,7 @@ function adminPage() {
   const teachers = participants.filter(x => x.role === 'teacher'), directors = participants.filter(x => x.role === 'director');
   const selected = data?.cohort;
   if (state.page === 'dashboard' && selected) return presentationPage(data, cohorts);
-  const top = panel(`<div class="toolbar"><h2>Turmas</h2><span>Uma turma ativa por vez</span></div><label>Visualizar turma<select id="cohort-select"><option value="">Selecione</option>${cohorts.map(c => `<option value="${c.id}" ${selected?.id === c.id ? 'selected' : ''}>${esc(c.name)} — ${phaseName(c.status)}</option>`).join('')}</select></label><form id="create-cohort" class="form-grid"><label>Nova turma<input name="name" required maxlength="80" placeholder="Turma 1"></label><label>Prazo exibido no convite<input name="deadline" required pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" value="27/11/2026"></label><button class="btn" type="submit">Criar turma</button></form>`);
+  const top = panel(`<div class="toolbar"><h2>Turmas</h2><span>Uma turma ativa por vez</span></div><label>Visualizar turma<select id="cohort-select"><option value="">Selecione</option>${cohorts.map(c => `<option value="${c.id}" ${selected?.id === c.id ? 'selected' : ''}>${esc(c.name)} — ${phaseName(c.status)}</option>`).join('')}</select></label><form id="create-cohort" class="form-grid"><label>Nova turma<input name="name" required maxlength="80" placeholder="Turma 1"></label><label>Prazo exibido no convite<input name="deadline" required pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" value="${today()}"></label><button class="btn" type="submit">Criar turma</button></form>`);
   if (!selected) return shell('Painel do administrador', `<div class="admin-stack">${top}</div>`, adminLinks);
   const activeCohort = cohorts.find(c => c.status === 'active');
   const activationNote = selected.status === 'draft' ? (!teachers.length || !directors.length ? 'Para ativar, cadastre pelo menos um professor e um diretor nesta turma.' : activeCohort ? `A turma ${esc(activeCohort.name)} já está ativa. Encerre-a antes de ativar outra.` : 'Esta turma está em preparação. Clique em Ativar turma para liberar os acessos.') : selected.status === 'active' ? 'Esta turma está ativa e os links individuais estão liberados.' : 'A classificação desta turma já foi concluída.';

@@ -5,7 +5,7 @@ create table if not exists public.cohorts (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   ure_name text not null default 'URE Horizonte Paulista (fictícia)',
-  deadline_text text not null default '27/11/2026',
+  deadline_text text not null default to_char((now() at time zone 'America/Sao_Paulo')::date, 'DD/MM/YYYY'),
   status text not null default 'draft' check (status in ('draft', 'active', 'classified')),
   created_at timestamptz not null default now(),
   activated_at timestamptz,
