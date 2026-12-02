@@ -135,17 +135,29 @@ export default async function handler(req, res) {
       }
       const p = await loadActor(db, session, text(req.query.as));
       if (!p) return json(res, 404, { error: 'Participante não encontrado' });
-      const data = await cohortState(db, p.cohort_id);
       if (session.role === 'admin') await audit(db, 'admin_view_persona', p.id, p.cohort_id, 'admin');
-      const availableSchoolIds = new Set(data.participants.filter(x => x.role === 'director' && x.school_id).map(x => x.school_id));
-      const ownChoices = data.choices.filter(x => x.teacher_id === p.id && availableSchoolIds.has(x.school_id)).sort((a, b) => a.priority - b.priority);
-      if (p.role === 'teacher') return json(res, 200, { role: p.role, adminActing: session.role === 'admin', hasAdminSession: adminSession?.role === 'admin', persona: publicParticipant(p),
-        cohort: data.cohort, schools: data.schools.filter(s => availableSchoolIds.has(s.id)), choices: ownChoices,
-        unavailableChoices: data.choices.some(x => x.teacher_id === p.id && !availableSchoolIds.has(x.school_id)) });
-      const candidates = data.participants.filter(x => x.role === 'teacher' && x.submitted_at && data.choices.some(c => c.teacher_id === x.id && c.school_id === p.school_id));
+      const cohort = checked(await db.from('cohorts').select('*').eq('id', p.cohort_id).single());
+      if (p.role === 'teacher') {
+        const [schoolsResult, directorsResult, choicesResult] = await Promise.all([
+          db.from('schools').select('*').eq('cohort_id', p.cohort_id).order('code'),
+          db.from('participants').select('school_id').eq('cohort_id', p.cohort_id).eq('role', 'director'),
+          db.from('teacher_choices').select('school_id,priority').eq('teacher_id', p.id).order('priority'),
+        ]);
+        const availableSchoolIds = new Set(checked(directorsResult).map(x => x.school_id));
+        const choices = checked(choicesResult);
+        return json(res, 200, { role: p.role, adminActing: session.role === 'admin', hasAdminSession: adminSession?.role === 'admin', persona: publicParticipant(p),
+          cohort, schools: checked(schoolsResult).filter(s => availableSchoolIds.has(s.id)), choices: choices.filter(x => availableSchoolIds.has(x.school_id)),
+          unavailableChoices: choices.some(x => !availableSchoolIds.has(x.school_id)) });
+      }
+      const [schoolResult, choicesResult, decisionsResult] = await Promise.all([
+        db.from('schools').select('*').eq('id', p.school_id).eq('cohort_id', p.cohort_id).single(),
+        db.from('teacher_choices').select('teacher_id').eq('school_id', p.school_id),
+        db.from('director_decisions').select('teacher_id,decision').eq('director_id', p.id),
+      ]);
+      const teacherIds = checked(choicesResult).map(x => x.teacher_id);
+      const candidates = teacherIds.length ? checked(await db.from('participants').select('id,cohort_id,role,persona_name,persona_data,school_id,profile,submitted_at,result_school_id').eq('cohort_id', p.cohort_id).eq('role', 'teacher').not('submitted_at', 'is', null).in('id', teacherIds)) : [];
       return json(res, 200, { role: p.role, adminActing: session.role === 'admin', hasAdminSession: adminSession?.role === 'admin', persona: publicParticipant(p),
-        cohort: data.cohort, school: data.schools.find(x => x.id === p.school_id),
-        candidates: candidates.map(publicParticipant), decisions: data.decisions.filter(x => x.director_id === p.id) });
+        cohort, school: checked(schoolResult), candidates: candidates.map(publicParticipant), decisions: checked(decisionsResult) });
     }
     if (action.startsWith('admin/')) {
       if (session.role !== 'admin') return json(res, 403, { error: 'Acesso restrito ao administrador' });
@@ -241,8 +253,8 @@ export default async function handler(req, res) {
     if (action === 'teacher/save') {
       if (p.role !== 'teacher') return json(res, 403, { error: 'Acesso restrito ao professor' });
       const profile = validateProfile(p, body.profile || {}, body.schoolIds || [], !!body.submit);
-      const data = await cohortState(db, p.cohort_id);
-      const available = new Set(data.participants.filter(x => x.role === 'director' && x.school_id).map(x => x.school_id));
+      const directors = checked(await db.from('participants').select('school_id').eq('cohort_id', p.cohort_id).eq('role', 'director'));
+      const available = new Set(directors.map(x => x.school_id));
       if ((body.schoolIds || []).some(id => !available.has(id))) throw new Error('Escolha apenas escolas com diretor cadastrado na turma.');
       checked(await db.rpc('save_teacher_profile', { p_teacher: p.id, p_profile: profile, p_schools: body.schoolIds, p_submit: !!body.submit }));
       if (session.role === 'admin') await audit(db, 'admin_edit_teacher', p.id, p.cohort_id, 'admin');
