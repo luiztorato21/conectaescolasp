@@ -44,8 +44,7 @@ function database() {
 function checked(result) { if (result.error) throw result.error; return result.data; }
 const baseUrl = () => (process.env.APP_URL || 'https://conectaescolasp.vercel.app').replace(/\/$/, '');
 const inviteLink = participant => `${baseUrl()}/?convite=${encodeURIComponent(decrypt(participant.invite_ciphertext))}`;
-const listCode = cohortId => createHmac('sha256', secret()).update(`lista:${cohortId}`).digest('base64url').slice(0, 16);
-const listLink = cohortId => `${baseUrl()}/lista?turma=${listCode(cohortId)}`;
+const listLink = () => `${baseUrl()}/turma`;
 const audit = (db, action, participant, cohort, actor) => db.from('audit_events').insert({ action, participant_id: participant || null, cohort_id: cohort || null, actor });
 const publicParticipant = p => ({
   id: p.id, cohort_id: p.cohort_id, role: p.role, persona_name: p.persona_name,
@@ -112,11 +111,8 @@ export default async function handler(req, res) {
       return json(res, 200, { role: p.role });
     }
     if (action === 'public-list') {
-      const code = text(req.query.code);
-      if (!/^[A-Za-z0-9_-]{16}$/.test(code)) return json(res, 404, { error: 'Lista não encontrada.' });
-      const cohorts = checked(await db.from('cohorts').select('id,name,status'));
-      const cohort = cohorts.find(c => safeEqual(code, listCode(c.id)));
-      if (!cohort) return json(res, 404, { error: 'Lista não encontrada.' });
+      const cohort = checked(await db.from('cohorts').select('id,name,status').eq('status', 'active').maybeSingle());
+      if (!cohort) return json(res, 404, { error: 'Nenhuma turma está ativa no momento.' });
       const members = checked(await db.from('participants').select('real_name,role,invite_ciphertext,email_status,first_accessed_at').eq('cohort_id', cohort.id).order('real_name'));
       if (!members.some(p => p.email_status === 'sent')) return json(res, 403, { error: 'A lista será liberada após o primeiro convite enviado.' });
       return json(res, 200, { cohort: { name: cohort.name, status: cohort.status }, participants: members.map(p => ({ name: p.real_name, role: p.role, accessed: !!p.first_accessed_at, link: inviteLink(p) })) });
