@@ -79,11 +79,12 @@ function validateProfile(p, profile, schoolIds, submit) {
   if (!Array.isArray(schoolIds) || schoolIds.length > 20 || schoolIds.some(x => typeof x !== 'string')) throw new Error('Escolha de escolas inválida');
   if (text(profile.comment).length > 500) throw new Error('Apresentação acima de 500 caracteres');
   if (profile.photo && (!/^data:image\/(jpeg|png);base64,/.test(profile.photo) || profile.photo.length > 1000000)) throw new Error('Foto inválida');
+  if (profile.photo_thumbnail && (!/^data:image\/(jpeg|png);base64,/.test(profile.photo_thumbnail) || profile.photo_thumbnail.length > 40000)) throw new Error('Miniatura de foto inválida');
   if (submit) {
     const url = new URL(profile.video);
     if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(url.hostname)) throw new Error('Informe um link válido do YouTube');
   }
-  return { photo: profile.photo || '', comment: text(profile.comment), video: text(profile.video), video_duration: text(profile.video_duration), subjects: profile.subjects };
+  return { photo: profile.photo || '', photo_thumbnail: profile.photo_thumbnail || '', comment: text(profile.comment), video: text(profile.video), video_duration: text(profile.video_duration), subjects: profile.subjects };
 }
 
 export default async function handler(req, res) {
@@ -155,7 +156,7 @@ export default async function handler(req, res) {
         db.from('director_decisions').select('teacher_id,decision').eq('director_id', p.id),
       ]);
       const teacherIds = checked(choicesResult).map(x => x.teacher_id);
-      const candidates = teacherIds.length ? checked(await db.from('participants').select('id,cohort_id,role,persona_name,persona_data,school_id,profile,submitted_at,result_school_id').eq('cohort_id', p.cohort_id).eq('role', 'teacher').not('submitted_at', 'is', null).in('id', teacherIds)) : [];
+      const candidates = teacherIds.length ? checked(await db.rpc('director_candidates_summary', { p_director: p.id })) : [];
       return json(res, 200, { role: p.role, adminActing: session.role === 'admin', hasAdminSession: adminSession?.role === 'admin', persona: publicParticipant(p),
         cohort, school: checked(schoolResult), candidates: candidates.map(publicParticipant), decisions: checked(decisionsResult) });
     }
@@ -250,6 +251,15 @@ export default async function handler(req, res) {
     }
     const p = await loadActor(db, session, text(body.as));
     if (!p) return json(res, 404, { error: 'Participante não encontrado' });
+    if (action === 'director/profile') {
+      if (p.role !== 'director') return json(res, 403, { error: 'Acesso restrito ao diretor' });
+      const teacherId = text(body.teacherId);
+      const choice = checked(await db.from('teacher_choices').select('teacher_id').eq('school_id', p.school_id).eq('teacher_id', teacherId).maybeSingle());
+      if (!choice) return json(res, 404, { error: 'Professor não encontrado para esta escola' });
+      const teacher = checked(await db.from('participants').select('*').eq('id', teacherId).eq('cohort_id', p.cohort_id).eq('role', 'teacher').not('submitted_at', 'is', null).maybeSingle());
+      if (!teacher) return json(res, 404, { error: 'Professor não encontrado para esta escola' });
+      return json(res, 200, { candidate: publicParticipant(teacher) });
+    }
     if (action === 'teacher/save') {
       if (p.role !== 'teacher') return json(res, 403, { error: 'Acesso restrito ao professor' });
       const profile = validateProfile(p, body.profile || {}, body.schoolIds || [], !!body.submit);

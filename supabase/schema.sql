@@ -207,3 +207,19 @@ begin
 end $$;
 revoke execute on function public.delete_cohort(uuid) from public, anon, authenticated;
 grant execute on function public.delete_cohort(uuid) to service_role;
+
+-- Resumo para a grade do diretor; o currículo completo é buscado ao abrir o candidato.
+create index if not exists teacher_choices_school_teacher_idx on public.teacher_choices(school_id, teacher_id);
+create index if not exists participants_cohort_role_idx on public.participants(cohort_id, role);
+create or replace function public.director_candidates_summary(p_director uuid)
+returns table(id uuid, cohort_id uuid, role text, persona_name text, persona_data jsonb, school_id uuid, profile jsonb, submitted_at timestamptz, result_school_id uuid)
+language sql stable security invoker as $$
+ select t.id, t.cohort_id, t.role, t.persona_name, t.persona_data, t.school_id,
+ jsonb_build_object('subjects', coalesce(t.profile->'subjects','[]'::jsonb), 'photo', coalesce(nullif(t.profile->>'photo_thumbnail',''), t.profile->>'photo', '')),
+ t.submitted_at, t.result_school_id
+ from public.participants d join public.teacher_choices c on c.school_id=d.school_id
+ join public.participants t on t.id=c.teacher_id and t.cohort_id=d.cohort_id
+ where d.id=p_director and d.role='director' and t.role='teacher' and t.submitted_at is not null;
+$$;
+revoke execute on function public.director_candidates_summary(uuid) from public, anon, authenticated;
+grant execute on function public.director_candidates_summary(uuid) to service_role;

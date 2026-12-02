@@ -32,7 +32,13 @@ async function bootstrap() {
     if (token) { const admin = params.has('admin'); await api('login', { token, kind: admin ? 'admin' : 'participant' }); history.replaceState({}, '', admin ? '/admin' : '/participante'); }
     state.data = await api('bootstrap', undefined, `${state.cohort ? `&cohort=${encodeURIComponent(state.cohort)}` : ''}${acting() ? `&as=${encodeURIComponent(acting())}` : ''}`);
     if (state.data.role === 'teacher') { state.profile = { subjects: [], comment: '', photo: '', video: '', video_duration: '', ...(state.data.persona.profile || {}) }; state.schoolIds = [...state.data.choices].sort((a, b) => a.priority - b.priority).map(x => x.school_id); state.page ||= state.data.persona.submitted_at ? 'acompanhamento' : 'inicio'; }
-    else if (state.data.role === 'director') state.page ||= 'painel';
+    else if (state.data.role === 'director') {
+      state.page ||= 'painel';
+      if (state.page === 'perfil' && state.candidate) {
+        const index = state.data.candidates.findIndex(p => p.id === state.candidate);
+        if (index >= 0) state.data.candidates[index] = (await api('director/profile', actorBody({ teacherId: state.candidate }))).candidate;
+      }
+    }
     else if (!['admin', 'dashboard'].includes(state.page)) state.page = 'admin';
     state.error = '';
   } catch (error) { state.data = null; state.error = error.message; }
@@ -164,7 +170,7 @@ async function perform(action, id) {
   if (action === 'scroll-profile') { document.querySelector('#teacher-profile-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (action === 'teacher-preview') { state.teacherPreview = !state.teacherPreview; render(); return; }
   if (action === 'page') { state.page = id; render(); return; }
-  if (action === 'candidate') { state.candidate = id; state.page = 'perfil'; render(); return; }
+  if (action === 'candidate') { const detail = await api('director/profile', actorBody({ teacherId: id })); const index = state.data.candidates.findIndex(p => p.id === id); if (index >= 0) state.data.candidates[index] = detail.candidate; state.candidate = id; state.page = 'perfil'; render(); return; }
   if (action === 'school-add' && !teacherLocked() && !state.schoolIds.includes(id) && state.schoolIds.length < 20) state.schoolIds.push(id);
   else if (action === 'school-remove' && !teacherLocked()) state.schoolIds = state.schoolIds.filter(x => x !== id);
   else if ((action === 'school-up' || action === 'school-down') && !teacherLocked()) { const i = state.schoolIds.indexOf(id), j = i + (action === 'school-up' ? -1 : 1); if (i >= 0 && j >= 0 && j < state.schoolIds.length) [state.schoolIds[i], state.schoolIds[j]] = [state.schoolIds[j], state.schoolIds[i]]; }
@@ -217,7 +223,7 @@ root.addEventListener('input', event => { if (event.target.id === 'comment') doc
 function readPhoto(file) {
   if (!file) return;
   if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 5 * 1024 * 1024) return errorOut(new Error('Escolha JPG ou PNG de até 5 MB.'));
-  const reader = new FileReader(); reader.onload = () => { const img = new Image(); img.onload = () => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 400; const side = Math.min(img.width, img.height); canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400); state.profile.photo = canvas.toDataURL('image/jpeg', .82); render(); }; img.src = reader.result; }; reader.readAsDataURL(file);
+  const reader = new FileReader(); reader.onload = () => { const img = new Image(); img.onload = () => { const canvas = document.createElement('canvas'); canvas.width = canvas.height = 400; const side = Math.min(img.width, img.height); canvas.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 400, 400); state.profile.photo = canvas.toDataURL('image/jpeg', .82); const thumbnail = document.createElement('canvas'); thumbnail.width = thumbnail.height = 80; thumbnail.getContext('2d').drawImage(canvas, 0, 0, 80, 80); state.profile.photo_thumbnail = thumbnail.toDataURL('image/jpeg', .7); render(); }; img.src = reader.result; }; reader.readAsDataURL(file);
 }
 if (location.pathname === '/lista' || location.pathname === '/turma') startPublicList();
 else bootstrap();
