@@ -23,6 +23,7 @@ const teacherNames = [
   'Gabriela Ponte Lima', 'Henrique Serra Costa', 'Isabela Estação Rocha',
   'João Caminhos Teixeira', 'Larissa Rio Batista', 'Mateus Vila Cardoso',
   'Nina Acácias Ferreira', 'Otávio Futuro Ribeiro', 'Paula Letras Almeida',
+  'Rafael Ribeiro Prado', 'Samara Flores Martins', 'Tiago Nascimento Luz',
 ];
 const subjectSets = [
   [['Língua Portuguesa', 'Literatura'], ['Arte']],
@@ -40,6 +41,9 @@ const subjectSets = [
   [['Filosofia'], ['Sociologia']],
   [['Matemática'], ['Química']],
   [['Língua Portuguesa'], ['Língua Inglesa']],
+  [['História'], ['Filosofia']],
+  [['Biologia'], ['Ciências']],
+  [['Geografia'], ['Sociologia']],
 ];
 export const teacherTemplates = teacherNames.map((name, i) => ({
   name,
