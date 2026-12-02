@@ -44,6 +44,8 @@ function database() {
 function checked(result) { if (result.error) throw result.error; return result.data; }
 const baseUrl = () => (process.env.APP_URL || 'https://conectaescolasp.vercel.app').replace(/\/$/, '');
 const inviteLink = participant => `${baseUrl()}/?convite=${encodeURIComponent(decrypt(participant.invite_ciphertext))}`;
+const listCode = cohortId => createHmac('sha256', secret()).update(`lista:${cohortId}`).digest('base64url').slice(0, 16);
+const listLink = cohortId => `${baseUrl()}/lista?turma=${listCode(cohortId)}`;
 const audit = (db, action, participant, cohort, actor) => db.from('audit_events').insert({ action, participant_id: participant || null, cohort_id: cohort || null, actor });
 const publicParticipant = p => ({
   id: p.id, cohort_id: p.cohort_id, role: p.role, persona_name: p.persona_name,
@@ -81,8 +83,6 @@ function validateProfile(p, profile, schoolIds, submit) {
   if (submit) {
     const url = new URL(profile.video);
     if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(url.hostname)) throw new Error('Informe um link válido do YouTube');
-    const duration = /^(\d{1,2}):([0-5]\d)$/.exec(profile.video_duration || '');
-    if (!duration || Number(duration[1]) * 60 + Number(duration[2]) > 300 || Number(duration[1]) * 60 + Number(duration[2]) < 1) throw new Error('Vídeo deve ter até cinco minutos');
   }
   return { photo: profile.photo || '', comment: text(profile.comment), video: text(profile.video), video_duration: text(profile.video_duration), subjects: profile.subjects };
 }
@@ -107,8 +107,19 @@ export default async function handler(req, res) {
       }
       const p = checked(await db.from('participants').select('id,role').eq('invite_hash', tokenHash(token)).maybeSingle());
       if (!p) return json(res, 401, { error: 'Convite inválido ou substituído' });
+      checked(await db.from('participants').update({ first_accessed_at: new Date().toISOString() }).eq('id', p.id).is('first_accessed_at', null));
       setCookie(req, res, signSession({ role: p.role, id: p.id }));
       return json(res, 200, { role: p.role });
+    }
+    if (action === 'public-list') {
+      const code = text(req.query.code);
+      if (!/^[A-Za-z0-9_-]{16}$/.test(code)) return json(res, 404, { error: 'Lista não encontrada.' });
+      const cohorts = checked(await db.from('cohorts').select('id,name,status'));
+      const cohort = cohorts.find(c => safeEqual(code, listCode(c.id)));
+      if (!cohort) return json(res, 404, { error: 'Lista não encontrada.' });
+      const members = checked(await db.from('participants').select('real_name,role,invite_ciphertext,email_status,first_accessed_at').eq('cohort_id', cohort.id).order('real_name'));
+      if (!members.some(p => p.email_status === 'sent')) return json(res, 403, { error: 'A lista será liberada após o primeiro convite enviado.' });
+      return json(res, 200, { cohort: { name: cohort.name, status: cohort.status }, participants: members.map(p => ({ name: p.real_name, role: p.role, accessed: !!p.first_accessed_at, link: inviteLink(p) })) });
     }
     if (action === 'logout') { setCookie(req, res, '', req.query.mode === 'admin' ? 'esc_admin' : 'esc_session'); return json(res, 200, { ok: true }); }
     const adminSession = readSession(req, 'esc_admin');
@@ -122,7 +133,7 @@ export default async function handler(req, res) {
         const cohorts = checked(await db.from('cohorts').select('*').order('created_at', { ascending: false }));
         const cohortId = text(req.query.cohort) || cohorts.find(c => c.status === 'active')?.id || cohorts[0]?.id;
         const data = cohortId ? await cohortState(db, cohortId) : null;
-        return json(res, 200, { role: 'admin', cohorts, data: data && { ...data,
+        return json(res, 200, { role: 'admin', cohorts, data: data && { ...data, publicListLink: listLink(cohortId),
           participants: data.participants.map(p => ({ ...publicParticipant(p), real_name: p.real_name, email: p.email,
             email_status: p.email_status, email_sent_at: p.email_sent_at, link: inviteLink(p) })) } });
       }

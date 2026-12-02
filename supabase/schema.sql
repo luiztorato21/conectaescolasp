@@ -37,6 +37,7 @@ create table if not exists public.participants (
   invite_ciphertext text not null,
   email_status text not null default 'not_sent' check (email_status in ('not_sent', 'sent', 'failed')),
   email_sent_at timestamptz,
+  first_accessed_at timestamptz,
   profile jsonb not null default '{}'::jsonb,
   submitted_at timestamptz,
   result_school_id uuid references public.schools(id),
@@ -119,7 +120,7 @@ begin
     raise exception 'Professor sem credenciamento PEI';
   end if;
   if p_submit and (cardinality(p_schools) = 0 or coalesce(p_profile->>'photo','') = ''
-    or coalesce(p_profile->>'video','') = '' or coalesce(p_profile->>'video_duration','') = ''
+    or coalesce(p_profile->>'video','') = ''
     or jsonb_array_length(coalesce(p_profile->'subjects','[]'::jsonb)) = 0) then
     raise exception 'Complete foto, disciplinas, vídeo e escolas';
   end if;

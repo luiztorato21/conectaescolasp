@@ -4,6 +4,7 @@
   "framework": "vite",
   "rewrites": [
     { "source": "/admin", "destination": "/index.html" },
-    { "source": "/participante", "destination": "/index.html" }
+    { "source": "/participante", "destination": "/index.html" },
+    { "source": "/lista", "destination": "/index.html" }
   ]
 }
