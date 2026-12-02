@@ -82,7 +82,7 @@ function validateProfile(p, profile, schoolIds, submit) {
     const url = new URL(profile.video);
     if (!['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'].includes(url.hostname)) throw new Error('Informe um link válido do YouTube');
     const duration = /^(\d{1,2}):([0-5]\d)$/.exec(profile.video_duration || '');
-    if (!duration || Number(duration[1]) * 60 + Number(duration[2]) > 300 || Number(duration[1]) * 60 + Number(duration[2]) < 1) throw new Error('Vídeo deve ter até cinco minutos');
+    if (!duration || Number(duration[1]) * 60 + Number(duration[2]) > 300 || Number(duration[1]) * 60 + Number(duration[2]) < 30) throw new Error('Vídeo deve ter entre 30 segundos e cinco minutos');
   }
   return { photo: profile.photo || '', comment: text(profile.comment), video: text(profile.video), video_duration: text(profile.video_duration), subjects: profile.subjects };
 }
