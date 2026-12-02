@@ -131,7 +131,7 @@ export default async function handler(req, res) {
         const cohortId = text(req.query.cohort) || cohorts.find(c => c.status === 'active')?.id || cohorts[0]?.id;
         const data = cohortId ? await cohortState(db, cohortId) : null;
         return json(res, 200, { role: 'admin', cohorts, data: data && { ...data, publicListLink: listLink(cohortId),
-          participants: data.participants.map(p => ({ ...publicParticipant(p), real_name: p.real_name, email: p.email,
+          participants: data.participants.map(p => ({ ...publicParticipant(p), real_name: p.real_name, email: p.email, reference: p.reference,
             email_status: p.email_status, email_sent_at: p.email_sent_at, link: inviteLink(p) })) } });
       }
       const p = await loadActor(db, session, text(req.query.as));
@@ -171,8 +171,8 @@ export default async function handler(req, res) {
         return json(res, 200, { cohort });
       }
       if (action === 'admin/add-participant') {
-        const cohortId = text(body.cohortId), role = text(body.role), realName = text(body.realName), email = text(body.email).toLowerCase();
-        if (!['teacher', 'director'].includes(role) || !realName || realName.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Informe nome, e-mail e tipo válidos');
+        const cohortId = text(body.cohortId), role = text(body.role), realName = text(body.realName), email = text(body.email).toLowerCase(), reference = text(body.reference);
+        if (!['teacher', 'director'].includes(role) || !realName || realName.length > 120 || reference.length > 120 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error('Informe nome, referência, e-mail e tipo válidos');
         const data = await cohortState(db, cohortId);
         if (data.cohort.status !== 'draft') throw new Error('O cadastro da turma já foi encerrado');
         const members = data.participants.filter(x => x.role === role);
@@ -184,7 +184,7 @@ export default async function handler(req, res) {
         const persona = role === 'teacher' ? teacherTemplates[index] : null;
         const token = randomBytes(32).toString('base64url');
         const availableSchool = data.schools.find(s => !members.some(m => m.school_id === s.id));
-        const row = { cohort_id: cohortId, role, real_name: realName, email,
+        const row = { cohort_id: cohortId, role, real_name: realName, email: email || null, reference,
           persona_name: persona?.name || directorNames[index], persona_data: persona || {},
           school_id: role === 'director' ? availableSchool?.id : null,
           invite_hash: tokenHash(token), invite_ciphertext: encrypt(token),
@@ -212,6 +212,7 @@ export default async function handler(req, res) {
         const cohort = checked(await db.from('cohorts').select('*').eq('id', p.cohort_id).single());
         const message = invitationEmail(p, cohort, inviteLink(p));
         if (action === 'admin/preview') return json(res, 200, { ...message, to: p.email });
+        if (!p.email) return json(res, 400, { error: 'Este participante não possui e-mail cadastrado. Compartilhe o link individual.' });
         if (!process.env.BREVO_API_KEY || !process.env.BREVO_SENDER_EMAIL) return json(res, 503, { error: 'Brevo ainda não configurado na Vercel' });
         try {
           const response = await fetch('https://api.brevo.com/v3/smtp/email', {
