@@ -114,8 +114,7 @@ export default async function handler(req, res) {
     if (action === 'public-list') {
       const cohort = checked(await db.from('cohorts').select('id,name,status').eq('status', 'active').maybeSingle());
       if (!cohort) return json(res, 404, { error: 'Nenhuma turma está ativa no momento.' });
-      const members = checked(await db.from('participants').select('real_name,reference,role,invite_ciphertext,email_status,first_accessed_at').eq('cohort_id', cohort.id).order('real_name'));
-      if (!members.some(p => p.email_status === 'sent')) return json(res, 403, { error: 'A lista será liberada após o primeiro convite enviado.' });
+      const members = checked(await db.from('participants').select('real_name,reference,role,invite_ciphertext,first_accessed_at').eq('cohort_id', cohort.id).order('real_name'));
       return json(res, 200, { cohort: { name: cohort.name, status: cohort.status }, participants: members.map(p => ({ name: p.real_name, reference: p.reference, role: p.role, accessed: !!p.first_accessed_at, link: inviteLink(p) })) });
     }
     if (action === 'logout') { setCookie(req, res, '', req.query.mode === 'admin' ? 'esc_admin' : 'esc_session'); return json(res, 200, { ok: true }); }
