@@ -249,7 +249,7 @@ setInterval(async () => {
 }, 10000);
 
 async function startPublicList() {
-  let loading = false;
+  let loading = false, listView = 'acessos';
   async function refreshList() {
     if (loading) return;
     loading = true;
@@ -258,7 +258,10 @@ async function startPublicList() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Não foi possível carregar a lista.');
       const list = data.participants, done = list.filter(p => p.accessed).length;
-      root.innerHTML = `<main class="public-list"><header class="public-list-header"><img src="${logo}" alt="Escola SP Conecta"><div><span>DINÂMICA · ACESSO À TURMA</span><h1>${esc(data.cohort.name)}</h1><p>Encontre seu nome e clique em <strong>Acessar</strong>.</p></div><div class="public-count"><strong>${done} / ${list.length}</strong><span>já acessaram</span></div></header><section class="public-address"><span>LINK PARA ACESSAR ESTA PÁGINA</span><strong>${esc(location.host + '/turma')}</strong><small>Compartilhe somente com os participantes desta turma.</small></section><div class="public-toolbar"><h2>Participantes</h2><span>Atualização automática a cada 3 segundos</span></div><div class="public-grid">${list.map(p => `<article class="public-person ${p.accessed ? 'accessed' : ''}"><div><strong>${esc(p.name)}</strong>${p.reference ? `<span class="public-reference">${esc(p.reference)}</span>` : ''}<span>${p.role === 'teacher' ? 'Professor' : 'Diretor'} · ${p.accessed ? '✓ Acessou' : 'Aguardando acesso'}</span></div><a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">Acessar →</a></article>`).join('') || '<p>Nenhum participante cadastrado.</p>'}</div></main>`;
+      const nameGroup = (role, label) => { const people = list.filter(p => p.role === role); return `<section class="public-name-group"><h2>${label} <span>${people.length}</span></h2><ul>${people.map(p => `<li>${esc(p.name)}</li>`).join('') || '<li>Nenhum participante.</li>'}</ul></section>`; };
+      const namesView = `<div class="public-name-groups">${nameGroup('teacher', 'Professores')}${nameGroup('director', 'Diretores')}</div>`;
+      root.innerHTML = `<main class="public-list"><header class="public-list-header"><img src="${logo}" alt="Escola SP Conecta"><div><span>DINÂMICA · ACESSO À TURMA</span><h1>${esc(data.cohort.name)}</h1><p>Encontre seu nome e clique em <strong>Acessar</strong>.</p></div><div class="public-count"><strong>${done} / ${list.length}</strong><span>já acessaram</span></div></header><section class="public-address"><span>LINK PARA ACESSAR ESTA PÁGINA</span><strong>${esc(location.host + '/turma')}</strong><small>Compartilhe somente com os participantes desta turma.</small></section><nav class="public-tabs" aria-label="Visualização da turma"><button type="button" data-list-view="acessos" aria-pressed="${listView === 'acessos'}">Links de acesso</button><button type="button" data-list-view="nomes" aria-pressed="${listView === 'nomes'}">Lista de nomes</button></nav><div class="public-toolbar"><h2>${listView === 'nomes' ? 'Professores e diretores' : 'Participantes'}</h2><span>Atualização automática a cada 3 segundos</span></div>${listView === 'nomes' ? namesView : `<div class="public-grid">${list.map(p => `<article class="public-person ${p.accessed ? 'accessed' : ''}"><div><strong>${esc(p.name)}</strong>${p.reference ? `<span class="public-reference">${esc(p.reference)}</span>` : ''}<span>${p.role === 'teacher' ? 'Professor' : 'Diretor'} · ${p.accessed ? '✓ Acessou' : 'Aguardando acesso'}</span></div><a href="${esc(p.link)}" target="_blank" rel="noopener noreferrer">Acessar →</a></article>`).join('') || '<p>Nenhum participante cadastrado.</p>'}</div>`}</main>`;
+      root.querySelectorAll('[data-list-view]').forEach(button => button.addEventListener('click', () => { listView = button.dataset.listView; refreshList(); }));
     } catch (error) {
       root.innerHTML = `<main class="entry"><h1>Links da turma</h1><p>${esc(error.message)}</p><p>A página tentará novamente em alguns segundos.</p></main>`;
     } finally { loading = false; }
