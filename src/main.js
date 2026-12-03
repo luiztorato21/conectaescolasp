@@ -180,7 +180,12 @@ async function perform(action, id) {
   if (action === 'search-schools') { state.schoolFilter.city = document.querySelector('#school-city').value; state.schoolFilter.school = document.querySelector('#school-name').value; render(); return; }
   if (action === 'scroll-profile') { document.querySelector('#teacher-profile-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   if (action === 'teacher-preview') { state.teacherPreview = !state.teacherPreview; render(); return; }
-  if (action === 'page') { state.page = id; render(); return; }
+  if (action === 'page') {
+    const openingDashboard = id === 'dashboard' && state.page !== 'dashboard-profile' && state.data.role === 'admin';
+    state.page = id;
+    if (openingDashboard) { state.cohort = ''; await bootstrap(); return; }
+    render(); return;
+  }
   if (action === 'dashboard-profile') { state.candidate = id; state.page = 'dashboard-profile'; render(); window.scrollTo(0, 0); return; }
   if (action === 'candidate') { const detail = await api('director/profile', actorBody({ teacherId: id })); const index = state.data.candidates.findIndex(p => p.id === id); if (index >= 0) state.data.candidates[index] = detail.candidate; state.candidate = id; state.page = 'perfil'; render(); return; }
   if (action === 'school-add' && !teacherLocked() && !state.schoolIds.includes(id) && state.schoolIds.length < 20) state.schoolIds.push(id);
