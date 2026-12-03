@@ -173,7 +173,7 @@ export default async function handler(req, res) {
         const cohortId = text(body.cohortId), role = text(body.role), realName = text(body.realName), email = text(body.email).toLowerCase(), reference = text(body.reference);
         if (!['teacher', 'director'].includes(role) || !realName || realName.length > 120 || reference.length > 120 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error('Informe nome, referência, e-mail e tipo válidos');
         const data = await cohortState(db, cohortId);
-        if (data.cohort.status !== 'draft') throw new Error('O cadastro da turma já foi encerrado');
+        if (data.cohort.status !== 'draft' && !(data.cohort.status === 'active' && role === 'teacher')) throw new Error('Só é possível cadastrar professores enquanto a turma está ativa');
         const members = data.participants.filter(x => x.role === role);
         const limit = role === 'teacher' ? teacherTemplates.length : directorNames.length;
         if (members.length >= limit) throw new Error(`Limite de ${limit} personagens ${role === 'teacher' ? 'professores' : 'diretores'}`);
