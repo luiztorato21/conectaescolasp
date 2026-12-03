@@ -62,8 +62,6 @@ create table if not exists public.director_decisions (
   updated_at timestamptz not null default now(),
   primary key (director_id, teacher_id)
 );
-create unique index if not exists one_connection_per_director
-  on public.director_decisions (director_id) where decision = 'connected';
 
 create table if not exists public.email_events (
   id bigint generated always as identity primary key,
@@ -145,8 +143,6 @@ begin
   if p_decision not in ('connected','not_connected') then raise exception 'Decisão inválida'; end if;
   select * into v_director from public.participants where id=p_director for update;
   select * into v_teacher from public.participants where id=p_teacher;
-  if exists (select 1 from public.director_decisions where director_id=p_director and decision='connected') then
-    raise exception 'Decisão do diretor já concluída'; end if;
   if v_director.role <> 'director' or v_teacher.role <> 'teacher'
     or v_director.cohort_id <> v_teacher.cohort_id then raise exception 'Participantes inválidos'; end if;
   if (select status from public.cohorts where id=v_director.cohort_id) <> 'active' then
@@ -154,10 +150,6 @@ begin
   if v_teacher.submitted_at is null or not exists (
     select 1 from public.teacher_choices where teacher_id=p_teacher
       and school_id=v_director.school_id) then raise exception 'Professor não escolheu esta escola'; end if;
-  if p_decision='connected' and exists (
-    select 1 from public.director_decisions where director_id=p_director
-      and teacher_id<>p_teacher and decision='connected') then
-    raise exception 'O diretor já conectou um professor'; end if;
   insert into public.director_decisions (director_id,teacher_id,decision)
     values (p_director,p_teacher,p_decision)
     on conflict (director_id,teacher_id) do update

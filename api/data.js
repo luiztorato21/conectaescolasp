@@ -61,10 +61,10 @@ export const teacherTemplates = teacherNames.map((name, i) => ({
   subjects: subjectSets[i][0],
   related: subjectSets[i][1],
   pei: i % 3 !== 1,
-  light: ['amarelo', 'verde', 'vermelho'][i % 3],
+  light: ['amarelo', 'vermelho'][i % 2],
   history: [
-    ['vermelho', 'amarelo', 'verde', 'amarelo'],
-    ['amarelo', 'amarelo', 'verde', 'verde'],
+    ['vermelho', 'amarelo', 'amarelo', 'amarelo'],
+    ['amarelo', 'amarelo', 'amarelo', 'amarelo'],
     ['vermelho', 'amarelo', 'vermelho', 'vermelho'],
   ][i % 3],
   score: `${78 + i},${(i * 3) % 10}`,
